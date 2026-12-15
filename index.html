@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#263b32">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Mon stock de livres</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root{--ink:#263b32;--paper:#f6f4ee;--card:#fff;--line:#deded5;--muted:#6b756e;--accent:#b56b45}
+    *{box-sizing:border-box} body{margin:0;background:var(--paper);color:#202820;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    header{background:var(--ink);color:#fff;padding:22px 18px 20px} header h1{font-size:23px;margin:0 0 5px} header p{margin:0;color:#d9e1da;font-size:13px}
+    main{max-width:760px;margin:auto;padding:16px} h2{font-size:18px;margin:8px 0 12px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 14px;box-shadow:0 2px 8px #00000008}
+    label{display:block;font-size:13px;font-weight:650;margin:12px 0 5px;color:#425047}
+    input,select{width:100%;padding:12px;border:1px solid #cfd4cc;border-radius:10px;font:inherit;background:white;color:#202820}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{border:0;border-radius:11px;padding:13px 15px;font-weight:700;font-size:15px;cursor:pointer}
+    .primary{background:var(--ink);color:white}.secondary{background:#e9eee8;color:var(--ink)}.danger{background:#f8e9e4;color:#8b3c28}
+    .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.actions .btn{flex:1}
+    #reader{width:100%;overflow:hidden;border-radius:12px;margin-top:12px} #reader video{border-radius:12px}
+    .hint,.muted{font-size:12px;color:var(--muted);line-height:1.45}.pricebox{background:#f1f3ed;border-radius:12px;padding:12px;margin-top:12px;font-size:14px}
+    .book{border-top:1px solid var(--line);padding:13px 0}.book:first-child{border-top:0}.book strong{display:block;font-size:15px}.book small{color:var(--muted)}
+    .bookrow{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.pill{font-size:11px;background:#edf0e9;border-radius:20px;padding:5px 8px;white-space:nowrap}
+    .empty{color:var(--muted);font-size:14px;padding:8px 0}.hidden{display:none!important}
+    footer{text-align:center;color:var(--muted);font-size:11px;padding:8px 20px 30px}
+    @media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.card{padding:14px}header{padding-top:18px}}
+  </style>
+</head>
+<body>
+<header><h1>Mon stock de livres</h1><p>Outil de suivi pour le rachat et la vente de livres d’occasion</p></header>
+<main>
+  <section class="card">
+    <h2>Ajouter un livre</h2>
+    <button class="btn primary" id="scanBtn" style="width:100%">▣ Scanner le code-barres</button>
+    <div id="reader" class="hidden"></div>
+    <p class="hint" id="scanHint">Autorise l’accès à l’appareil photo lorsque Safari le demande. Le scan nécessite une adresse HTTPS.</p>
+    <label for="isbn">ISBN / code-barres</label>
+    <input id="isbn" inputmode="numeric" placeholder="Ex. 9782070368228">
+    <button class="btn secondary" id="lookupBtn" style="width:100%;margin-top:8px">Rechercher les informations du livre</button>
+    <div class="grid">
+      <div><label for="title">Titre</label><input id="title" placeholder="Titre du livre"></div>
+      <div><label for="author">Auteur</label><input id="author" placeholder="Auteur"></div>
+    </div>
+    <label for="publisher">Éditeur</label><input id="publisher" placeholder="Maison d’édition">
+    <div class="grid">
+      <div><label for="newPrice">Prix neuf (€)</label><input id="newPrice" type="number" min="0" step="0.01" placeholder="Non disponible"></div>
+      <div><label for="weight">Poids (grammes)</label><input id="weight" type="number" min="0" step="1" placeholder="Ex. 350"></div>
+    </div>
+    <div class="grid">
+      <div><label for="condition">État</label><select id="condition"><option>Très bon</option><option>Bon</option><option>Correct</option><option>Abîmé</option></select></div>
+      <div><label for="salePrice">Prix de vente (€)</label><select id="salePrice"><option>1.50</option><option>2.00</option><option>2.50</option><option>3.00</option></select></div>
+    </div>
+    <div class="pricebox" id="calc">Rachat estimé : 0,00 € · Marge brute estimée : selon le poids et le prix de vente.</div>
+    <div class="actions"><button class="btn primary" id="saveBtn">Enregistrer dans le stock</button><button class="btn secondary" id="clearBtn">Effacer</button></div>
+    <p class="hint">Calcul du rachat : 1 € / kg. La marge affichée ne déduit pas les frais, le temps de travail ni les charges.</p>
+  </section>
+  <section class="card">
+    <div class="bookrow"><h2 style="margin:0">Mon stock</h2><span class="pill" id="count">0 livre</span></div>
+    <div class="grid" style="margin-top:12px">
+      <button class="btn secondary" id="exportBtn">Exporter en CSV</button>
+      <button class="btn secondary" id="showAllBtn">Afficher tout</button>
+    </div>
+    <div id="stock" style="margin-top:12px"><p class="empty">Aucun livre enregistré pour le moment.</p></div>
+  </section>
+  <section class="card">
+    <h2>À savoir</h2>
+    <p class="hint">Les fiches sont enregistrées dans le navigateur de cet iPhone. Elles ne sont pas automatiquement synchronisées avec un autre appareil. Pense à exporter régulièrement le stock en CSV pour garder une sauvegarde.</p>
+  </section>
+</main>
+<footer>Mon stock de livres · Version de démarrage</footer>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let books = JSON.parse(localStorage.getItem('bookStockV1') || '[]');
+let scanner = null, showAll = false;
+const money = n => (Number(n)||0).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+function purchaseCost(){return (Number($('weight').value)||0)/1000;}
+function updateCalc(){
+ const buy=purchaseCost(), sale=Number($('salePrice').value)||0;
+ $('calc').textContent=`Rachat estimé : ${money(buy)} · Marge brute estimée : ${money(sale-buy)} par livre.`;
+}
+['weight','salePrice'].forEach(id=>$(id).addEventListener('input',updateCalc));
+function clearForm(){
+ ['isbn','title','author','publisher','newPrice','weight'].forEach(id=>$(id).value='');
+ $('condition').value='Très bon';$('salePrice').value='1.50';updateCalc();
+}
+async function lookup(){
+ const isbn=$('isbn').value.replace(/[^0-9Xx]/g,'');
+ if(!isbn){alert('Saisis ou scanne un ISBN.');return;}
+ $('lookupBtn').textContent='Recherche…';$('lookupBtn').disabled=true;
+ try{
+  let found=false;
+  const r=await fetch('https://www.googleapis.com/books/v1/volumes?q=isbn:'+encodeURIComponent(isbn));
+  if(r.ok){const d=await r.json();const v=d.items?.[0]?.volumeInfo;const sale=d.items?.[0]?.saleInfo;
+   if(v){$('title').value=v.title||'';$('author').value=(v.authors||[]).join(', ');$('publisher').value=v.publisher||'';
+    const p=sale?.listPrice?.amount;if(p)$('newPrice').value=p;found=true;}}
+  if(!found){
+   const r2=await fetch('https://openlibrary.org/api/books?bibkeys=ISBN:'+encodeURIComponent(isbn)+'&format=json&jscmd=data');
+   if(r2.ok){const d2=await r2.json();const v=d2['ISBN:'+isbn];if(v){$('title').value=v.title||'';$('author').value=(v.authors||[]).map(x=>x.name).join(', ');$('publisher').value=(v.publishers||[]).map(x=>x.name).join(', ');found=true;}}
+  }
+  if(!found)alert('Livre non trouvé automatiquement. Tu peux remplir les champs à la main.');
+ }catch(e){alert('Recherche impossible pour le moment. Vérifie ta connexion et complète la fiche manuellement.');}
+ finally{$('lookupBtn').textContent='Rechercher les informations du livre';$('lookupBtn').disabled=false;}
+}
+$('lookupBtn').addEventListener('click',lookup);
+$('scanBtn').addEventListener('click',async()=>{
+ const area=$('reader');
+ if(scanner){try{await scanner.stop();}catch(e){}scanner=null;area.classList.add('hidden');$('scanBtn').textContent='▣ Scanner le code-barres';return;}
+ if(!window.Html5Qrcode){alert('Le module de scan ne s’est pas chargé. Vérifie ta connexion.');return;}
+ area.classList.remove('hidden');$('scanBtn').textContent='Fermer le scanner';
+ scanner=new Html5Qrcode('reader');
+ try{
+  await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:130},formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A]},async decoded=>{
+   $('isbn').value=decoded;
+   try{await scanner.stop();}catch(e){}scanner=null;area.classList.add('hidden');$('scanBtn').textContent='▣ Scanner le code-barres';lookup();
+  });
+ }catch(e){scanner=null;area.classList.add('hidden');$('scanBtn').textContent='▣ Scanner le code-barres';alert('Accès caméra refusé ou indisponible. Ouvre l’application dans Safari via une adresse HTTPS et autorise la caméra.');}
+});
+function save(){
+ if(!$('title').value.trim()&&!$('isbn').value.trim()){alert('Ajoute au moins un titre ou un ISBN.');return;}
+ const w=Number($('weight').value)||0, sp=Number($('salePrice').value)||1.5;
+ books.unshift({id:Date.now(),isbn:$('isbn').value,title:$('title').value.trim()||'Titre non renseigné',author:$('author').value.trim(),publisher:$('publisher').value.trim(),newPrice:$('newPrice').value,weight:w,condition:$('condition').value,salePrice:sp,buyCost:w/1000,sold:false,created:new Date().toISOString()});
+ persist();clearForm();
+}
+function persist(){localStorage.setItem('bookStockV1',JSON.stringify(books));render();}
+function render(){
+ const list=showAll?books:books.filter(b=>!b.sold);
+ $('count').textContent=books.length+' livre'+(books.length>1?'s':'')+' · '+books.filter(b=>!b.sold).length+' en stock';
+ if(!list.length){$('stock').innerHTML='<p class="empty">Aucun livre à afficher.</p>';return;}
+ $('stock').innerHTML=list.map(b=>`<div class="book"><div class="bookrow"><div><strong>${esc(b.title)}</strong><small>${esc(b.author||'Auteur non renseigné')} · ${esc(b.isbn||'Sans ISBN')}</small><br><small>${b.weight} g · Rachat ${money(b.buyCost)} · Vente ${money(b.salePrice)}</small><br><small>État : ${esc(b.condition)} ${b.sold?'· VENDU':''}</small></div><span class="pill">${b.sold?'Vendu':'En stock'}</span></div><div class="actions"><button class="btn secondary" onclick="toggleSold(${b.id})">${b.sold?'Remettre en stock':'Marquer vendu'}</button><button class="btn danger" onclick="removeBook(${b.id})">Supprimer</button></div></div>`).join('');
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+window.toggleSold=id=>{const b=books.find(x=>x.id===id);if(b)b.sold=!b.sold;persist();};
+window.removeBook=id=>{if(confirm('Supprimer ce livre du stock ?')){books=books.filter(x=>x.id!==id);persist();}};
+$('saveBtn').addEventListener('click',save);$('clearBtn').addEventListener('click',clearForm);
+$('showAllBtn').addEventListener('click',()=>{showAll=!showAll;$('showAllBtn').textContent=showAll?'Afficher en stock':'Afficher tout';render();});
+$('exportBtn').addEventListener('click',()=>{
+ const cols=['ISBN','Titre','Auteur','Editeur','Prix neuf','Poids g','Etat','Prix vente','Cout rachat','Vendu'];
+ const rows=books.map(b=>[b.isbn,b.title,b.author,b.publisher,b.newPrice,b.weight,b.condition,b.salePrice,b.buyCost,b.sold?'Oui':'Non']);
+ const csv=[cols,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');
+ const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='mon-stock-de-livres.csv';a.click();URL.revokeObjectURL(a.href);
+});
+updateCalc();render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>

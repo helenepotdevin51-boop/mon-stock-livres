@@ -1,0 +1,22 @@
+MON STOCK DE LIVRES — INSTALLATION
+
+Contenu :
+- index.html : application
+- manifest.webmanifest et icônes : ajout à l’écran d’accueil
+- sw.js : cache de l’application
+
+MISE EN LIGNE GRATUITE AVEC GITHUB PAGES
+1. Depuis un ordinateur, crée un compte sur https://github.com si tu n'en as pas.
+2. Crée un nouveau dépôt public nommé mon-stock-de-livres.
+3. Décompresse ce ZIP et ajoute les 5 fichiers du dossier à la racine du dépôt.
+4. Dans Settings > Pages, choisis Deploy from a branch, branche main, dossier /(root), puis Save.
+5. GitHub donnera une adresse du type https://TON-PSEUDO.github.io/mon-stock-de-livres/
+6. Ouvre cette adresse dans Safari sur l'iPhone.
+7. Appuie sur Partager > Sur l’écran d’accueil > Ajouter.
+8. Ouvre l'icône depuis l'écran d'accueil et autorise l'appareil photo au premier scan.
+
+IMPORTANT
+- Le scan caméra exige HTTPS : GitHub Pages fournit HTTPS.
+- La recherche de livres utilise Google Books puis Open Library. Les prix ne sont pas toujours disponibles ou à jour ; vérifie-les.
+- Les données sont stockées localement dans Safari sur cet iPhone. Elles ne sont pas synchronisées ni sauvegardées dans le cloud. Utilise régulièrement Exporter en CSV.
+- Le scan utilise une bibliothèque chargée depuis Internet ; une connexion est nécessaire pour le premier chargement et pour les recherches.
