@@ -40,6 +40,7 @@
     <label for="isbn">ISBN / code-barres</label>
     <input id="isbn" inputmode="numeric" placeholder="Ex. 9782070368228">
     <button class="btn secondary" id="lookupBtn" style="width:100%;margin-top:8px">Rechercher les informations du livre</button>
+    <p class="hint" id="lookupStatus" aria-live="polite">Recherche dans Google Books, Open Library et le catalogue de la BnF.</p>
     <div class="grid">
       <div><label for="title">Titre</label><input id="title" placeholder="Titre du livre"></div>
       <div><label for="author">Auteur</label><input id="author" placeholder="Auteur"></div>
@@ -87,23 +88,54 @@ function clearForm(){
  ['isbn','title','author','publisher','newPrice','weight'].forEach(id=>$(id).value='');
  $('condition').value='Très bon';$('salePrice').value='1.50';updateCalc();
 }
+function cleanIsbn(value){return String(value||'').replace(/[^0-9Xx]/g,'').toUpperCase();}
+function setIfEmpty(id,value){if(value && !$(id).value)$(id).value=value;}
+function dcValues(xml,local){return [...xml.getElementsByTagNameNS('*',local)].map(n=>(n.textContent||'').trim()).filter(Boolean);}
+async function lookupGoogle(isbn){
+ const url='https://www.googleapis.com/books/v1/volumes?q=isbn:'+encodeURIComponent(isbn);
+ const r=await fetch(url);if(!r.ok)throw new Error('Google Books indisponible');
+ const d=await r.json();const item=d.items?.[0];if(!item?.volumeInfo)return false;
+ const v=item.volumeInfo, sale=item.saleInfo;
+ setIfEmpty('title',v.title);setIfEmpty('author',(v.authors||[]).join(', '));setIfEmpty('publisher',v.publisher);
+ const price=sale?.listPrice?.amount;if(price && !$('newPrice').value)$('newPrice').value=price;
+ return !!(v.title||v.authors?.length||v.publisher);
+}
+async function lookupOpenLibrary(isbn){
+ const url='https://openlibrary.org/api/books?bibkeys=ISBN:'+encodeURIComponent(isbn)+'&format=json&jscmd=data';
+ const r=await fetch(url);if(!r.ok)throw new Error('Open Library indisponible');
+ const d=await r.json(),v=d['ISBN:'+isbn];if(!v)return false;
+ setIfEmpty('title',v.title);setIfEmpty('author',(v.authors||[]).map(x=>x.name).join(', '));setIfEmpty('publisher',(v.publishers||[]).map(x=>x.name).join(', '));
+ if(v.weight && !$('weight').value){const m=String(v.weight).match(/[0-9]+(?:[.,][0-9]+)?/);if(m)$('weight').value=Math.round(Number(m[0].replace(',','.'))*1000);}
+ return !!(v.title||v.authors?.length||v.publishers?.length);
+}
+async function lookupBnf(isbn){
+ // Catalogue public de la Bibliothèque nationale de France (SRU, sans clé API).
+ const query='bib.isbn adj "'+isbn+'"';
+ const url='https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query='+encodeURIComponent(query)+'&maximumRecords=3&recordSchema=dublincore';
+ const r=await fetch(url,{headers:{'Accept':'application/xml,text/xml'}});if(!r.ok)throw new Error('Catalogue BnF indisponible');
+ const xml=new DOMParser().parseFromString(await r.text(),'application/xml');
+ if(xml.querySelector('parsererror'))throw new Error('Réponse BnF illisible');
+ const records=[...xml.getElementsByTagNameNS('*','record')];
+ for(const record of records){
+  const vals=local=>[...record.getElementsByTagNameNS('*',local)].map(n=>(n.textContent||'').trim()).filter(Boolean);
+  const title=vals('title')[0], creators=vals('creator'), publishers=vals('publisher');
+  const identifiers=vals('identifier');
+  if(title){setIfEmpty('title',title);setIfEmpty('author',creators.join(', '));setIfEmpty('publisher',publishers.join(', '));return true;}
+ }
+ return false;
+}
 async function lookup(){
- const isbn=$('isbn').value.replace(/[^0-9Xx]/g,'');
+ const isbn=cleanIsbn($('isbn').value);
  if(!isbn){alert('Saisis ou scanne un ISBN.');return;}
- $('lookupBtn').textContent='Recherche…';$('lookupBtn').disabled=true;
- try{
-  let found=false;
-  const r=await fetch('https://www.googleapis.com/books/v1/volumes?q=isbn:'+encodeURIComponent(isbn));
-  if(r.ok){const d=await r.json();const v=d.items?.[0]?.volumeInfo;const sale=d.items?.[0]?.saleInfo;
-   if(v){$('title').value=v.title||'';$('author').value=(v.authors||[]).join(', ');$('publisher').value=v.publisher||'';
-    const p=sale?.listPrice?.amount;if(p)$('newPrice').value=p;found=true;}}
-  if(!found){
-   const r2=await fetch('https://openlibrary.org/api/books?bibkeys=ISBN:'+encodeURIComponent(isbn)+'&format=json&jscmd=data');
-   if(r2.ok){const d2=await r2.json();const v=d2['ISBN:'+isbn];if(v){$('title').value=v.title||'';$('author').value=(v.authors||[]).map(x=>x.name).join(', ');$('publisher').value=(v.publishers||[]).map(x=>x.name).join(', ');found=true;}}
-  }
-  if(!found)alert('Livre non trouvé automatiquement. Tu peux remplir les champs à la main.');
- }catch(e){alert('Recherche impossible pour le moment. Vérifie ta connexion et complète la fiche manuellement.');}
- finally{$('lookupBtn').textContent='Rechercher les informations du livre';$('lookupBtn').disabled=false;}
+ $('isbn').value=isbn;$('lookupBtn').textContent='Recherche…';$('lookupBtn').disabled=true;
+ $('lookupStatus').textContent='Recherche dans plusieurs catalogues…';
+ const sources=[];let found=false;
+ try{try{if(await lookupGoogle(isbn)){found=true;sources.push('Google Books');}}catch(e){sources.push('Google Books non joignable');}
+  try{if(await lookupOpenLibrary(isbn)){found=true;sources.push('Open Library');}}catch(e){sources.push('Open Library non joignable');}
+  try{if(await lookupBnf(isbn)){found=true;sources.push('BnF');}}catch(e){sources.push('BnF non joignable depuis ce navigateur');}
+  if(found){updateCalc();$('lookupStatus').textContent='Fiche trouvée via '+sources.filter(x=>!x.includes('non joignable')).join(', ')+'. Vérifie les informations avant d’enregistrer. Le prix neuf et le poids ne sont pas garantis par les catalogues.';}
+  else{$('lookupStatus').textContent='Aucune fiche trouvée dans les catalogues interrogés. Essaie de ressaisir l’ISBN ou complète la fiche manuellement.';alert('Livre non trouvé automatiquement dans les catalogues consultés. Tu peux remplir les champs à la main.');}
+ }finally{$('lookupBtn').textContent='Rechercher les informations du livre';$('lookupBtn').disabled=false;}
 }
 $('lookupBtn').addEventListener('click',lookup);
 $('scanBtn').addEventListener('click',async()=>{
