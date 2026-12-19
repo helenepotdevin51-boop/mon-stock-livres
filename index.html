@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#183c35"><title>Mon stock de livres</title>
+<meta name="theme-color" content="#183c35"><meta name="application-version" content="3.0.0"><title>Mon stock de livres</title>
 <link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{--ink:#20342f;--muted:#6b7c76;--green:#183c35;--mint:#e8f1ec;--paper:#f7f8f5;--line:#dce5df;--orange:#a85c18;--red:#a33d3d}
@@ -24,7 +24,7 @@ button.secondary{background:var(--mint);color:var(--green)}button.light{backgrou
 #camera{width:100%;max-height:260px;object-fit:cover;border-radius:12px;background:#172b25}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:10px}
 @media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.actions button{font-size:14px;padding:11px 8px}}
-</style><script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</style><script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
 <body>
 <header><h1>Mon stock de livres</h1><p>Identifier, estimer et décider avant de racheter.</p></header>
@@ -128,22 +128,34 @@ window.removeBook=i=>{books.splice(i,1);localStorage.setItem('bookStockFresh',JS
 $('clear').onclick=()=>{if(confirm('Vider le nouveau stock ?')){books=[];localStorage.removeItem('bookStockFresh');render()}};
 $('csv').onclick=()=>{const rows=[['ISBN','Titre','Auteur','Éditeur','Année','Poids g','État','Achat €','Vente €'],...books.map(b=>[b.isbn,b.title,b.author,b.publisher,b.year,b.weight,b.condition,b.buy,b.sell])];const csv=rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='mon-stock-livres.csv';a.click();URL.revokeObjectURL(a.href)};
 async function startScan(){
- if(!window.Html5Qrcode){msg('Le lecteur de codes-barres ne se charge pas. Vérifie ta connexion Internet puis réessaie.');return}
+ if(!window.isSecureContext){msg('Le scan exige une page sécurisée HTTPS. Ouvre le site publié qui commence par https://.');return}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('Safari ne donne pas accès à la caméra dans cette fenêtre. Ouvre le site directement dans Safari, pas dans un aperçu intégré.');return}
+ if(!window.Html5Qrcode){msg('Le lecteur de codes-barres ne s’est pas chargé. Vérifie la connexion Internet, actualise la page puis réessaie.');return}
+ $('cameraWrap').classList.remove('hidden');
+ $('camera').innerHTML='';
  try{
-  $('cameraWrap').classList.remove('hidden');
-  scanner=new Html5Qrcode('camera');
-  await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:140},aspectRatio:1.777},decodedText=>{
+  const formats=[Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.CODE_128];
+  scanner=new Html5Qrcode('camera',{verbose:false,formatsToSupport:formats,useBarCodeDetectorIfSupported:false});
+  const config={fps:12,qrbox:(w,h)=>({width:Math.min(w-30,320),height:Math.min(h-30,150)}),aspectRatio:1.777,disableFlip:true};
+  await scanner.start({facingMode:'environment'},config,async(decodedText)=>{
    const code=cleanISBN(decodedText);
-   if(code.length===13||code.length===10){$('isbn').value=code;stopScan();lookup();}
+   if(code.length===13||code.length===10){$('isbn').value=code;await stopScan();lookup();}
   },()=>{});
-  scanning=true;msg('Caméra activée. Place le code-barres du livre dans le cadre.');
- }catch(e){$('cameraWrap').classList.add('hidden');msg('Impossible d’ouvrir la caméra. Autorise Safari à accéder à la caméra, puis réessaie.');if(scanner){try{await scanner.clear()}catch(_){}}scanner=null;}
+  scanning=true;msg('Caméra activée. Place le code-barres ISBN au centre du cadre, avec assez de lumière.');
+ }catch(e){
+  const detail=(e&&e.message)?e.message:String(e||'');
+  await stopScan();
+  if(/permission|denied|notallowed/i.test(detail))msg('Accès caméra refusé. Dans Réglages iPhone > Safari > Caméra, autorise l’accès, puis recharge le site.');
+  else if(/notfound|device/i.test(detail))msg('Aucune caméra détectée. Vérifie que la caméra de l’iPhone est disponible.');
+  else msg('Impossible de démarrer la caméra ('+detail+'). Vérifie l’autorisation caméra de Safari et réessaie.');
+ }
 }
 async function stopScan(){
- if(scanner){try{if(scanning)await scanner.stop();await scanner.clear()}catch(e){}}
- scanning=false;scanner=null;$('cameraWrap').classList.add('hidden');
+ const old=scanner;scanner=null;scanning=false;
+ if(old){try{if(old.isScanning)await old.stop()}catch(e){}try{await old.clear()}catch(e){}}
+ $('cameraWrap').classList.add('hidden');
 }
 $('scanBtn').onclick=startScan;$('stopScan').onclick=stopScan;
 render();updateCalc();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=3').then(r=>r.update()).catch(()=>{}));
 </script></body></html>
